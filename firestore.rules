@@ -1,0 +1,272 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 10 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidMapId(mapId) {
+      return mapId in ['miami_bay', 'tokyo_harbor', 'sydney_cove', 'sf_bay'];
+    }
+
+    function isValidRoomStatus(status) {
+      return status in ['LOBBY', 'ACTIVE', 'ENDED'];
+    }
+
+    function isValidMode(mode) {
+      return mode in ['FOOT', 'SWIM', 'DIVE', 'CAR', 'HELI', 'SUB'];
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24 &&
+             data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 10000000 &&
+             data.tagsCount is int && data.tagsCount >= 0 && data.tagsCount <= 1000000 &&
+             data.merchFound is int && data.merchFound >= 0 && data.merchFound <= 1000000 &&
+             data.unlockedMerchIds is list && data.unlockedMerchIds.size() <= 20 &&
+             (data.unlockedMerchIds.size() == 0 || data.unlockedMerchIds[0] is string) &&
+             data.equippedSkinId is string && data.equippedSkinId.size() >= 1 && data.equippedSkinId.size() <= 40 &&
+             data.equippedAccentHex is int;
+    }
+
+    function isValidRoom(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             isValidRoomCode(data.roomCode) &&
+             isValidMapId(data.mapId) &&
+             isValidRoomStatus(data.status) &&
+             data.openJoin is bool &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string;
+    }
+
+    function isValidPlayerPresence(data) {
+      return data.playerUid is string && data.playerUid.size() >= 1 && data.playerUid.size() <= 128 &&
+             isValidRoomCode(data.roomCode) &&
+             data.callsign is string && data.callsign.size() >= 1 && data.callsign.size() <= 24 &&
+             data.x is number && data.x >= 0 && data.x <= 2500 &&
+             data.y is number && data.y >= 0 && data.y <= 2500 &&
+             data.heading is number && data.heading >= -7 && data.heading <= 7 &&
+             isValidMode(data.mode) &&
+             data.hp is int && data.hp >= 0 && data.hp <= 100 &&
+             data.shield is int && data.shield >= 0 && data.shield <= 100 &&
+             data.score is int && data.score >= 0 && data.score <= 1000000 &&
+             data.accentHex is int &&
+             data.emote is string && data.emote.size() <= 16 &&
+             data.emoteSeq is int && data.emoteSeq >= 0 && data.emoteSeq <= 1000000 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string;
+    }
+
+    function isValidDropClaim(data) {
+      return isValidRoomCode(data.roomCode) &&
+             data.merchId is string && data.merchId.size() >= 1 && data.merchId.size() <= 40 &&
+             data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128 &&
+             data.claimedByCallsign is string && data.claimedByCallsign.size() >= 1 && data.claimedByCallsign.size() <= 24 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string;
+    }
+
+    // --- USER PROFILES (Private per-user isolation) ---
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'callsign', 'totalScore', 'tagsCount', 'merchFound',
+                         'unlockedMerchIds', 'equippedSkinId', 'equippedAccentHex',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'callsign', 'totalScore', 'tagsCount', 'merchFound',
+                         'unlockedMerchIds', 'equippedSkinId', 'equippedAccentHex',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'callsign', 'totalScore', 'tagsCount', 'merchFound',
+                         'unlockedMerchIds', 'equippedSkinId', 'equippedAccentHex',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- ONLINE MATCH ROOMS ---
+    match /rooms/{roomId} {
+      // Allow lookup by exact invite room code so players can join a friend's room
+      allow get: if isSignedIn() && isValidRoomCode(roomId);
+
+      // List strictly scoped to rooms the authenticated user belongs to
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().roomCode == roomId &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'hostUid', 'roomCode', 'mapId', 'status', 'openJoin',
+                         'maxPlayers', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostUid', 'roomCode', 'mapId', 'status', 'openJoin',
+                         'maxPlayers', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       isValidRoom(incoming()) &&
+                       existing().status != 'ENDED' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Tier 1: Host updates room settings or status
+                         (existing().hostUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mapId', 'status', 'openJoin', 'maxPlayers', 'memberUids', 'updatedAt'
+                          ])) ||
+                         // Tier 2: New player joins open room by code
+                         (existing().openJoin == true &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().memberUids.size() <= existing().maxPlayers &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                         // Tier 3: Existing member leaves room
+                         (request.auth.uid in existing().memberUids &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomId) && existing().hostUid == request.auth.uid;
+
+      // --- LIVE PLAYER PRESENCE SUBCOLLECTION ---
+      match /players/{playerId} {
+        allow get: if isSignedIn() &&
+                      isValidRoomCode(roomId) &&
+                      isValidId(playerId) &&
+                      (request.auth.uid == playerId || request.auth.uid in resource.data.memberUids);
+
+        // Zero get() lookups in list: uses denormalized memberUids matching client whereArrayContains filter
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomId) &&
+                         isValidId(playerId) &&
+                         request.auth.uid == playerId &&
+                         incoming().playerUid == request.auth.uid &&
+                         incoming().roomCode == roomId &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'playerUid', 'roomCode', 'callsign', 'x', 'y', 'heading',
+                           'mode', 'hp', 'shield', 'score', 'accentHex',
+                           'emote', 'emoteSeq', 'memberUids', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'playerUid', 'roomCode', 'callsign', 'x', 'y', 'heading',
+                           'mode', 'hp', 'shield', 'score', 'accentHex',
+                           'emote', 'emoteSeq', 'memberUids', 'updatedAt'
+                         ]) &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidPlayerPresence(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomId) &&
+                         isValidId(playerId) &&
+                         isValidPlayerPresence(incoming()) &&
+                         request.auth.uid == playerId &&
+                         incoming().playerUid == existing().playerUid &&
+                         incoming().roomCode == existing().roomCode &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'callsign', 'x', 'y', 'heading', 'mode', 'hp', 'shield',
+                           'score', 'accentHex', 'emote', 'emoteSeq', 'memberUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(playerId) && request.auth.uid == playerId;
+      }
+
+      // --- IMMUTABLE MERCH DROP CLAIMS ---
+      match /drops/{dropId} {
+        allow get: if isSignedIn() &&
+                      isValidRoomCode(roomId) &&
+                      isValidId(dropId) &&
+                      request.auth.uid in resource.data.memberUids;
+
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomId) &&
+                         isValidId(dropId) &&
+                         incoming().claimedByUid == request.auth.uid &&
+                         incoming().roomCode == roomId &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll([
+                           'roomCode', 'merchId', 'claimedByUid',
+                           'claimedByCallsign', 'memberUids', 'claimedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'roomCode', 'merchId', 'claimedByUid',
+                           'claimedByCallsign', 'memberUids', 'claimedAt'
+                         ]) &&
+                         incoming().claimedAt is timestamp && incoming().claimedAt <= request.time &&
+                         isValidDropClaim(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

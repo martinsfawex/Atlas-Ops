@@ -1,0 +1,6 @@
+{
+  "name": "Atlas Ops",
+  "description": "Online squad action sandbox set in real-world coastal cities with cars, helicopters, submarines, swimming, and collectible merch.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

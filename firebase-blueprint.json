@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private player progression, stats, and collected Merch gear.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "callsign": { "type": "string", "description": "Display callsign (2-24 chars)." },
+        "totalScore": { "type": "integer", "description": "Cumulative XP/score earned." },
+        "tagsCount": { "type": "integer", "description": "Total pulse tags scored." },
+        "merchFound": { "type": "integer", "description": "Total Merch crates picked up." },
+        "unlockedMerchIds": { "type": "array", "description": "Bounded list (<= 20) of unlocked merch IDs." },
+        "equippedSkinId": { "type": "string", "description": "Currently equipped merch item ID." },
+        "equippedAccentHex": { "type": "integer", "description": "ARGB color value for operator accent." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": [
+        "userId",
+        "callsign",
+        "totalScore",
+        "tagsCount",
+        "merchFound",
+        "unlockedMerchIds",
+        "equippedSkinId",
+        "equippedAccentHex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRoom": {
+      "title": "Match Room",
+      "description": "Online squad room for inviting friends to a real-world coastal arena.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "UID of room creator." },
+        "roomCode": { "type": "string", "description": "6-character uppercase invite code matching document ID." },
+        "mapId": { "type": "string", "enum": ["miami_bay", "tokyo_harbor", "sydney_cove", "sf_bay"] },
+        "status": { "type": "string", "enum": ["LOBBY", "ACTIVE", "ENDED"] },
+        "openJoin": { "type": "boolean", "description": "Whether friends with the room code may join." },
+        "maxPlayers": { "type": "integer", "description": "Max squad size (2-8)." },
+        "memberUids": { "type": "array", "description": "Bounded list (<= 8) of member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostUid",
+        "roomCode",
+        "mapId",
+        "status",
+        "openJoin",
+        "maxPlayers",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerPresence": {
+      "title": "Player Presence",
+      "description": "Synced live coordinates, vehicle/swim mode, stats, and emote for a player in a room.",
+      "type": "object",
+      "properties": {
+        "playerUid": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "callsign": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "heading": { "type": "number" },
+        "mode": { "type": "string", "enum": ["FOOT", "SWIM", "DIVE", "CAR", "HELI", "SUB"] },
+        "hp": { "type": "integer" },
+        "shield": { "type": "integer" },
+        "score": { "type": "integer" },
+        "accentHex": { "type": "integer" },
+        "emote": { "type": "string" },
+        "emoteSeq": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "playerUid",
+        "roomCode",
+        "callsign",
+        "x",
+        "y",
+        "heading",
+        "mode",
+        "hp",
+        "shield",
+        "score",
+        "accentHex",
+        "emote",
+        "emoteSeq",
+        "memberUids",
+        "updatedAt"
+      ]
+    },
+    "DropClaim": {
+      "title": "Merch Drop Claim",
+      "description": "Immutable claim record when a player collects a Merch crate in a room.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "merchId": { "type": "string" },
+        "claimedByUid": { "type": "string" },
+        "claimedByCallsign": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode",
+        "merchId",
+        "claimedByUid",
+        "claimedByCallsign",
+        "memberUids",
+        "claimedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profiles isolated per authenticated user."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MatchRoom" },
+      "description": "Online squad rooms accessible by exact invite code or member list query."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerPresence" },
+      "description": "Real-time player presence scoped to denormalized room memberUids."
+    },
+    "/rooms/{roomId}/drops/{dropId}": {
+      "schema": { "$ref": "#/entities/DropClaim" },
+      "description": "Immutable Merch drop claims scoped to denormalized room memberUids."
+    }
+  }
+}

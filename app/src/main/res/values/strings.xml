@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">Atlas Ops</string>
+
+    <string name="nav_play">Deploy</string>
+    <string name="nav_squad">Squad</string>
+    <string name="nav_merch">Merch</string>
+
+    <string name="auth_tagline">COASTAL ACTION SANDBOX</string>
+    <string name="auth_subtitle">Drop into real-world bays with friends. Drive cars, fly helicopters, dive submarines, swim reefs, and collect rare Atlas Merch.</string>
+    <string name="auth_sign_in">Sign in with Google</string>
+    <string name="auth_cancelled">Sign-in cancelled. Tap to try again.</string>
+
+    <string name="lobby_invite_title">Invite Players</string>
+    <string name="lobby_create_room">Create Squad Room</string>
+    <string name="lobby_join_code">Enter Room Code</string>
+    <string name="lobby_join_action">Join</string>
+    <string name="lobby_share_invite">Share Invite</string>
+    <string name="lobby_copy_code">Copy Code</string>
+    <string name="lobby_start_match">Launch Drop</string>
+    <string name="lobby_leave_room">Leave Room</string>
+    <string name="lobby_code_copied">Room code copied</string>
+
+    <string name="action_enter_vehicle">ENTER</string>
+    <string name="action_exit_vehicle">EXIT</string>
+    <string name="action_dive">DIVE</string>
+    <string name="action_surface">SURFACE</string>
+    <string name="action_fire">FIRE</string>
+    <string name="action_boost">BOOST</string>
+    <string name="action_emote">SIGNAL</string>
+    <string name="action_leave_match">Exit Match</string>
+
+    <string name="sign_out">Sign out</string>
+    <string name="merch_title">Merch Locker</string>
+    <string name="merch_subtitle">GEAR &amp; DROPS</string>
+    <string name="merch_equip">Equip</string>
+    <string name="merch_equipped">Equipped</string>
+    <string name="merch_locked">Find in-match</string>
+</resources>
